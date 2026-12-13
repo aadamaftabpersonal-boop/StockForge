@@ -126,8 +126,8 @@ stateDiagram-v2
 | Consistency checker | 10 invariants run against the live database (CLI and admin button) | every invariant holds |
 
 All counts are from runs on the final code in this repository (Windows 11, Docker Desktop, Ubuntu 24.04 containers).
-The GitHub Actions workflow in `.github/workflows/ci.yml` has **not yet run on GitHub**; `scripts/fresh-clone-test.sh`
-(clone, configure, build, test, start the Apache stack and probe it) has passed on a clean clone.
+The GitHub Actions workflow (`.github/workflows/ci.yml`) runs the full suite on Ubuntu 24.04 in three jobs (release, ASan+UBSan, TSan) plus frontend checks, and has passed on GitHub (186 integration tests per job). Its Apache step only warns, it does not validate the config; the stack itself is probed by `scripts/fresh-clone-test.sh`
+(clone, configure, build, test, start the Apache stack and probe it), which has passed on a clean clone.
 
 ## Measured performance
 

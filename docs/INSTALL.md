@@ -6,7 +6,7 @@ Windows, or Docker Engine on Linux/macOS) and Git. Commands are run from the rep
 > **Verification status.** The steps below were run on Windows 11 with Docker Desktop and
 > `scripts/dev.ps1`. The Linux/macOS equivalents (`scripts/dev.sh`) use the same commands but
 > have not been run on those hosts by the author. The GitHub Actions workflow
-> (`.github/workflows/ci.yml`) has not yet run on GitHub.
+> (`.github/workflows/ci.yml`) has passed on GitHub's Ubuntu runners (build, unit and integration tests, sanitizers).
 
 ## 1. Configure
 
