@@ -54,6 +54,7 @@ static const route ROUTES[] = {
     {"POST",   "/api/v1/admin/orders/:id/transition", h_admin_order_transition, A_ADMIN, 0},
     {"GET",    "/api/v1/admin/products",              h_admin_products,       A_ADMIN, 0},
     {"PATCH",  "/api/v1/admin/products/:id",          h_admin_product_patch,  A_ADMIN, 0},
+    {"DELETE", "/api/v1/admin/products/:id",          h_admin_product_delete, A_ADMIN, 0},
     {"POST",   "/api/v1/admin/categories",            h_admin_category_create, A_ADMIN, 0},
     {"PATCH",  "/api/v1/admin/categories/:id",        h_admin_category_patch, A_ADMIN, 0},
     {"GET",    "/api/v1/admin/users",                 h_admin_users,          A_ADMIN, 0},

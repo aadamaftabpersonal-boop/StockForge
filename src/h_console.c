@@ -481,6 +481,59 @@ out:
     return c->sent;
 }
 
+/* DELETE: permanently removes a product that has never been ordered or reserved. A product with order history
+ * cannot be deleted (orders must keep pointing at it); the admin is told to hide it instead. The inventory row
+ * is locked first, the same lock checkout takes, so a checkout in flight either finishes first (and then blocks the
+ * delete) or finds the product gone. */
+int h_admin_product_delete(rctx *c) {
+    uint64_t pid;
+    if (api_seg_id(c, 4, &pid)) return c->sent;
+    if (db_begin(c->db)) { db_down(c); return c->sent; }
+    if (db_exec(c->db, "DELETE FROM cart_items WHERE product_id = ?", "u", pid) < 0) { db_rollback(c->db); db_down(c); return c->sent; }
+    db_rs *rs = db_query(c->db, "SELECT product_id FROM inventory WHERE product_id = ? FOR UPDATE", "u", pid);
+    if (!rs) { db_rollback(c->db); db_down(c); return c->sent; }
+    uint64_t found = 0;
+    int fr = db_rs_next(rs, "u", &found);
+    db_rs_free(rs);
+    if (fr != 1) {
+        db_rollback(c->db);
+        if (fr == 0) api_err(c, 404, "NOT_FOUND", "No such product.", NULL); else db_down(c);
+        return c->sent;
+    }
+    rs = db_query(c->db, "SELECT (SELECT COUNT(*) FROM order_items WHERE product_id = ?) + "
+                         "(SELECT COUNT(*) FROM stock_reservations WHERE product_id = ?)", "uu", pid, pid);
+    if (!rs) { db_rollback(c->db); db_down(c); return c->sent; }
+    uint64_t used = 0;
+    fr = db_rs_next(rs, "u", &used);
+    db_rs_free(rs);
+    if (fr != 1) { db_rollback(c->db); db_down(c); return c->sent; }
+    if (used) {
+        db_rollback(c->db);
+        api_err(c, 409, "PRODUCT_HAS_ORDERS", "This product appears in existing orders, so it cannot be deleted. Hide it from shoppers instead.", NULL);
+        return c->sent;
+    }
+    if (db_exec(c->db, "DELETE FROM inventory_ledger WHERE product_id = ?", "u", pid) < 0 ||
+        db_exec(c->db, "DELETE FROM inventory WHERE product_id = ?", "u", pid) < 0 ||
+        db_exec(c->db, "DELETE FROM products WHERE id = ?", "u", pid) < 0) {
+        unsigned en = db_errno(c->db);
+        db_rollback(c->db);
+        if (en == 1451) api_err(c, 409, "PRODUCT_HAS_ORDERS", "This product appears in existing orders, so it cannot be deleted. Hide it from shoppers instead.", NULL);
+        else db_down(c);
+        return c->sent;
+    }
+    char eid[24];
+    snprintf(eid, sizeof eid, "%llu", (unsigned long long)pid);
+    cJSON *det = cJSON_CreateObject();
+    int ar = audit_log(c->db, c->rid, c->user.user_id, "product.deleted", "product", eid, det);
+    cJSON_Delete(det);
+    if (ar || db_commit(c->db)) { db_rollback(c->db); db_down(c); return c->sent; }
+    cJSON *r = cJSON_CreateObject();
+    cJSON_AddNumberToObject(r, "id", (double)pid);
+    cJSON_AddBoolToObject(r, "deleted", 1);
+    api_ok(c, 200, r);
+    return c->sent;
+}
+
 /* ======================================================= categories */
 
 static int valid_slug(const char *s) {

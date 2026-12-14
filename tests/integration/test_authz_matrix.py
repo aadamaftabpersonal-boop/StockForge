@@ -44,6 +44,7 @@ MATRIX = [
     ("POST",   f"/api/v1/admin/orders/{SOME_ORDER}/transition", {"to": "SHIPPED"}, None, (401, 403, 404)),
     ("GET",    "/api/v1/admin/products",                 None, None, (401, 403, 200)),
     ("PATCH",  "/api/v1/admin/products/1",               {},   None, (401, 403, 422)),
+    ("DELETE", "/api/v1/admin/products/999999999",      None, None, (401, 403, 404)),
     ("POST",   "/api/v1/admin/categories",               {},   None, (401, 403, 422)),
     ("PATCH",  "/api/v1/admin/categories/1",             {},   None, (401, 403, 422)),
     ("GET",    "/api/v1/admin/users",                    None, None, (401, 403, 200)),

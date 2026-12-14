@@ -6,7 +6,7 @@
 
 C (pthreads, sockets, POSIX) · MySQL 8.4 · Apache 2.4 · HTML/CSS/JS
 
-![tests](https://img.shields.io/badge/integration%20tests-186%20passing-2ea44f)
+![tests](https://img.shields.io/badge/integration%20tests-188%20passing-2ea44f)
 ![sanitizers](https://img.shields.io/badge/ASan%20%2B%20UBSan%20%2B%20TSan-clean-2ea44f)
 ![mutants](https://img.shields.io/badge/mutation%20harness-28%20mutants%2C%20all%20as%20expected-2ea44f)
 ![license](https://img.shields.io/badge/license-MIT-blue)
@@ -117,7 +117,7 @@ stateDiagram-v2
 | Layer | What it does | Result on the final code |
 |---|---|---|
 | Unit tests (C) | HTTP parser, queue, rate limiter, validators, state machine | 239 checks, 0 failed |
-| Integration tests (Python) | every endpoint, checkout semantics, 300-buyer race, expiry, recovery, admin console, demo data | 186 tests pass |
+| Integration tests (Python) | every endpoint, checkout semantics, 300-buyer race, expiry, recovery, admin console, demo data | 188 tests pass |
 | Failure injection | a proxy cuts the database connection after every statement of checkout, pay and cancel | all invariants hold after every cut ([details](docs/FAILURE_TESTING.md)) |
 | Authorization matrix | every route as anonymous, customer and admin; a meta-test fails if a route is missing | passes |
 | Fuzzing | malformed HTTP and JSON, replayable with `FUZZ_SEED` | no crashes, no 5xx from bad input |
@@ -126,7 +126,7 @@ stateDiagram-v2
 | Consistency checker | 10 invariants run against the live database (CLI and admin button) | every invariant holds |
 
 All counts are from runs on the final code in this repository (Windows 11, Docker Desktop, Ubuntu 24.04 containers).
-The GitHub Actions workflow (`.github/workflows/ci.yml`) runs the full suite on Ubuntu 24.04 in three jobs (release, ASan+UBSan, TSan) plus frontend checks, and has passed on GitHub (186 integration tests per job). Its Apache step only warns, it does not validate the config; the stack itself is probed by `scripts/fresh-clone-test.sh`
+The GitHub Actions workflow (`.github/workflows/ci.yml`) runs the full suite on Ubuntu 24.04 in three jobs (release, ASan+UBSan, TSan) plus frontend checks, and has passed on GitHub (188 integration tests per job). Its Apache step only warns, it does not validate the config; the stack itself is probed by `scripts/fresh-clone-test.sh`
 (clone, configure, build, test, start the Apache stack and probe it), which has passed on a clean clone.
 
 ## Measured performance
@@ -206,6 +206,9 @@ python3 bench/charts.py && python3 bench/report.py     # regenerates docs/BENCHM
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | components, modules, shutdown, invariants |
 | [OPERATIONS.md](docs/OPERATIONS.md) | health, metrics, logs, every configuration variable |
 | [INSTALL.md](docs/INSTALL.md) | installation, Apache/TLS, troubleshooting |
+| [USER_MANUAL.md](docs/USER_MANUAL.md) | customer and administrator guide |
+| [StockForge_Presentation.pptx](docs/StockForge_Presentation.pptx) | 12-slide presentation deck |
+| [VIDEO_SCRIPT.md](docs/VIDEO_SCRIPT.md) | 5-minute demo-video script |
 | [DEMO.md](docs/DEMO.md) | a 12-minute demo script and an 8-slide outline |
 | [PLAN.md](docs/PLAN.md), [PHASE4_NOTES.md](docs/PHASE4_NOTES.md), [DB_QUERY_PLANS.md](docs/DB_QUERY_PLANS.md) | plan and design notes |
 

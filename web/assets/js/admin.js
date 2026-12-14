@@ -238,7 +238,7 @@ async function productsView(params) {
       h("td", {}, h("div", { class: "cell-main" }, h("strong", {}, p.name), h("small", {}, p.sku))), h("td", {}, p.category.name), h("td", { class: "num price" }, money(p.price_cents)),
       h("td", {}, tally(p.available, p.low_stock_threshold, `var(--hue-${p.category.slug})`)), h("td", { class: "num" }, `${p.on_hand} / ${p.reserved}`),
       h("td", {}, p.is_active ? badge("Visible", "ok") : badge("Hidden")),
-      h("td", {}, h("div", { class: "row" }, h("button", { class: "btn small secondary", onclick: () => adjustStock(p, reload) }, "Stock"), h("button", { class: "btn small secondary", onclick: () => editProduct(p, reload) }, "Edit"))))));
+      h("td", {}, h("div", { class: "row" }, h("button", { class: "btn small secondary", onclick: () => adjustStock(p, reload) }, "Stock"), h("button", { class: "btn small secondary", onclick: () => editProduct(p, reload) }, "Edit"), h("button", { class: "btn small secondary", onclick: () => deleteProduct(p, reload) }, "Delete"))))));
     moreButton(r.next_cursor, load, more);
   };
   mount(content, pageHead("Products", "Prices and visibility apply to new orders only; existing orders keep the price they were placed at.",
@@ -265,6 +265,10 @@ async function editProduct(p, done) {
     { name: "is_active", label: "Visible to shoppers", type: "checkbox", value: p.is_active }],
     onSubmit: (v) => api(`/admin/products/${p.id}`, { method: "PATCH", body: { name: v.name.trim(), price_cents: Math.round((v.price || 0) * 100), category_id: Number(v.category_id), low_stock_threshold: v.low_stock_threshold ?? 0, is_active: v.is_active } }) });
   if (ok) { toast("Saved"); done(); }
+}
+async function deleteProduct(p, done) {
+  if (!(await confirmDialog({ title: `Delete ${p.name}?`, body: "This removes the product and its stock record for good. A product that appears in any order cannot be deleted; hide it from shoppers instead.", confirm: "Delete product", danger: true }))) return;
+  try { await api(`/admin/products/${p.id}`, { method: "DELETE" }); toast("Product deleted"); done(); } catch (e) { toast(errorText(e), "bad"); }
 }
 async function adjustStock(p, done) {
   const ok = await formDialog({ title: `Change stock: ${p.name}`, intro: `${p.on_hand} on hand, ${p.reserved} reserved for open orders. Stock cannot drop below the reserved amount.`, submit: "Record change", fields: [

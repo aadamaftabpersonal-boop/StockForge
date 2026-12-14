@@ -204,6 +204,27 @@ class Catalogue(Base):
         self.assertEqual(self.adm.call("PATCH", f"/api/v1/admin/products/{p}", {"is_active": True}).status, 200)
         self.assertEqual(checkout(buyer).status, 201)
 
+    def test_delete_unordered_product_removes_it_and_is_audited(self):
+        p = dbtools.new_product(5, 1000)
+        user = dbtools.make_users(1)[0]
+        dbtools.put_cart(user[0], [(p, 1)])                                                    # sits in a cart, never ordered
+        r = self.adm.call("DELETE", f"/api/v1/admin/products/{p}")
+        self.assertEqual((r.status, r.json["deleted"]), (200, True), r.text)
+        self.assertEqual(dbtools.scalar(f"SELECT COUNT(*) FROM products WHERE id={p}"), "0")
+        self.assertEqual(dbtools.scalar(f"SELECT COUNT(*) FROM inventory WHERE product_id={p}"), "0")
+        self.assertEqual(dbtools.scalar(f"SELECT COUNT(*) FROM cart_items WHERE product_id={p}"), "0")
+        self.assertEqual(Client(self.srv).get(f"/api/v1/products/{p}").status, 404)
+        self.assertEqual(dbtools.scalar(f"SELECT COUNT(*) FROM audit_events WHERE action='product.deleted' AND entity_id='{p}'"), "1")
+        self.assertEqual(self.adm.call("DELETE", f"/api/v1/admin/products/{p}").status, 404)    # already gone
+
+    def test_delete_refused_when_product_has_orders(self):
+        c, oid, (p,), _ = place(self.srv, [(10, 1000, 1)])
+        r = self.adm.call("DELETE", f"/api/v1/admin/products/{p}")
+        self.assertEqual((r.status, r.json["error"]["code"]), (409, "PRODUCT_HAS_ORDERS"))
+        self.assertEqual(dbtools.scalar(f"SELECT COUNT(*) FROM products WHERE id={p}"), "1")  # untouched
+        self.assertEqual(dbtools.stock(p), (10, 1))
+        self.assertEqual(c.get(f"/api/v1/orders/{oid}").status, 200)
+
     def test_patch_validation(self):
         p = dbtools.new_product(5, 1000)
         url = f"/api/v1/admin/products/{p}"

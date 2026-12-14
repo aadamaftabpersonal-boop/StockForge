@@ -79,6 +79,7 @@ int h_admin_order(rctx *c);
 int h_admin_order_transition(rctx *c);
 int h_admin_products(rctx *c);
 int h_admin_product_patch(rctx *c);
+int h_admin_product_delete(rctx *c);
 int h_admin_category_create(rctx *c);
 int h_admin_category_patch(rctx *c);
 int h_admin_users(rctx *c);

@@ -182,6 +182,7 @@ The table of legal transitions lives in `src/order_state.c` and is also read by 
 | `GET /admin/products` | includes hidden products; filters `q`, `category`, `stock=low\|out` |
 | `POST /admin/products` | create (`sku`, `name`, `description`, `price_cents`, `category_id`, `initial_stock`) |
 | `PATCH /admin/products/{id}` | any subset of `name`, `description`, `price_cents`, `category_id`, `is_active`, `image_url`, `low_stock_threshold` |
+| `DELETE /admin/products/{id}` | permanently deletes a product that was never ordered; `409 PRODUCT_HAS_ORDERS` otherwise (hide it with `is_active: false`) |
 | `POST /admin/inventory/{id}/adjust` | `{"delta": n, "reason": "restock"\|"adjust"}`; cannot take stock below what open orders reserved (`409 BELOW_RESERVED`) |
 | `POST /admin/categories`, `PATCH /admin/categories/{id}` | create / rename |
 | `GET /admin/users`, `PATCH /admin/users/{id}` | list with order counts and spend; `{"is_active": false}` disables and signs the user out everywhere |
