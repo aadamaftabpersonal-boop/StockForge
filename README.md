@@ -215,7 +215,7 @@ python3 bench/charts.py && python3 bench/report.py     # regenerates docs/BENCHM
 ## Honest limits
 
 * The payment provider is a **simulation**; how its outcomes are handled (declines, timeouts, retries, exactly one success) is real and tested.
-* Single node. Rate limits are per process. The server answers `Connection: close` (no keep-alive); that is measured as a cost, not hidden.
+* Single node. Rate limits are per process. Persistent connections (keep-alive) are opt-in and, on loopback, made no large difference to throughput (measured, see BENCHMARKS.md section 7); the real-network benefit is unmeasured.
 * TLS uses a self-signed development certificate; there is no MFA for admins.
 * Benchmarks ran on one shared laptop with the load generator, server and database competing for CPUs.
 

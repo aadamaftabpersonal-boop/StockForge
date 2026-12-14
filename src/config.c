@@ -46,6 +46,10 @@ int config_load(config *cfg, char *err, size_t errn) {
     LONG(cfg->max_header, "SF_MAX_HEADER", 8192, 512, 65536);
     LONG(cfg->max_body, "SF_MAX_BODY", 65536, 0, 1048576);
     LONG(cfg->debug, "SF_DEBUG", 0, 0, 1);
+    LONG(cfg->keepalive_idle_ms, "SF_KEEPALIVE_IDLE_MS", 5000, 0, 600000);
+    LONG(cfg->keepalive_max_requests, "SF_KEEPALIVE_MAX_REQUESTS", 100, 1, 1000000);
+    LONG(cfg->keepalive_max_idle, "SF_KEEPALIVE_MAX_IDLE", 256, 1, 65536);
+    LONG(cfg->keepalive_linger_us, "SF_KEEPALIVE_LINGER_US", 500, 0, 100000);
 
     LONG(cfg->db_port, "SF_DB_PORT", 3306, 1, 65535);
     LONG(cfg->db_timeout_s, "SF_DB_TIMEOUT_S", 15, 1, 300);

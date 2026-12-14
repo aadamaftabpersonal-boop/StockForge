@@ -1,0 +1,17 @@
+{
+  "keepalive": true,
+  "scenario": "browse", "threads": 64, "duration_s": 8, "warmup_s": 2,
+  "requests": 5277, "requests_per_s": 659.6,
+  "latency_ms": {"mean": 97.341, "p50": 88.349, "p95": 190.062, "p99": 331.514, "max": 445.982},
+  "connect_failures": 0, "timeouts": 0, "bad_responses": 0,
+  "purchase_cycles": {"attempted": 0, "completed": 0, "per_s": 0.0},
+  "status_counts": {"200": 5277},
+  "by_operation": {
+    "list_newest": {"count": 2115, "mean": 87.540, "p50": 82.196, "p95": 153.353, "p99": 192.788, "max": 253.797},
+    "list_category": {"count": 785, "mean": 87.350, "p50": 82.873, "p95": 153.584, "p99": 175.829, "max": 234.725},
+    "search_common_word": {"count": 368, "mean": 229.547, "p50": 208.419, "p95": 390.099, "p99": 430.311, "max": 445.982},
+    "search_rare_token": {"count": 430, "mean": 87.964, "p50": 86.232, "p95": 148.783, "p99": 164.580, "max": 192.082},
+    "detail": {"count": 1029, "mean": 86.390, "p50": 81.671, "p95": 152.739, "p99": 176.542, "max": 237.073},
+    "list_price_sorted": {"count": 550, "mean": 88.654, "p50": 87.132, "p95": 153.085, "p99": 181.708, "max": 254.610}
+  }
+}

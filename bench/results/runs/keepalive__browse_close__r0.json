@@ -1,0 +1,141 @@
+{
+ "experiment": "keepalive",
+ "label": "browse_close",
+ "server_env": {
+  "SF_WORKERS": 8,
+  "SF_QUEUE_CAP": 256
+ },
+ "threads": 64,
+ "scenario": "browse",
+ "loadgen": {
+  "keepalive": false,
+  "scenario": "browse",
+  "threads": 64,
+  "duration_s": 8,
+  "warmup_s": 2,
+  "requests": 4686,
+  "requests_per_s": 585.8,
+  "latency_ms": {
+   "mean": 109.253,
+   "p50": 96.385,
+   "p95": 225.761,
+   "p99": 350.932,
+   "max": 495.193
+  },
+  "connect_failures": 0,
+  "timeouts": 0,
+  "bad_responses": 0,
+  "purchase_cycles": {
+   "attempted": 0,
+   "completed": 0,
+   "per_s": 0.0
+  },
+  "status_counts": {
+   "200": 4686
+  },
+  "by_operation": {
+   "list_newest": {
+    "count": 1877,
+    "mean": 99.347,
+    "p50": 94.781,
+    "p95": 168.766,
+    "p99": 236.444,
+    "max": 288.776
+   },
+   "list_category": {
+    "count": 672,
+    "mean": 98.69,
+    "p50": 89.96,
+    "p95": 184.567,
+    "p99": 269.992,
+    "max": 290.816
+   },
+   "search_common_word": {
+    "count": 331,
+    "mean": 252.882,
+    "p50": 233.216,
+    "p95": 400.167,
+    "p99": 427.773,
+    "max": 495.193
+   },
+   "search_rare_token": {
+    "count": 386,
+    "mean": 97.264,
+    "p50": 88.847,
+    "p95": 174.048,
+    "p99": 231.91,
+    "max": 276.274
+   },
+   "detail": {
+    "count": 951,
+    "mean": 96.902,
+    "p50": 89.961,
+    "p95": 166.626,
+    "p99": 249.94,
+    "max": 289.961
+   },
+   "list_price_sorted": {
+    "count": 469,
+    "mean": 97.574,
+    "p50": 93.667,
+    "p95": 167.732,
+    "p99": 203.094,
+    "max": 279.799
+   }
+  }
+ },
+ "server": {
+  "avg_cpu_cores": 0.65,
+  "max_rss_mb": 8.5
+ },
+ "server_metrics_delta": {
+  "connections_accepted": 5947,
+  "connections_rejected_overload": 0,
+  "keepalive_reused_requests": 0,
+  "requests_total": 5947,
+  "responses": {
+   "2xx": 5947,
+   "3xx": 0,
+   "4xx": 0,
+   "5xx": 0
+  },
+  "workers": {
+   "total": 0,
+   "busy": 0
+  },
+  "queue": {
+   "depth": 0,
+   "high_water": 56,
+   "capacity": 0
+  },
+  "orders": {
+   "created": 0,
+   "replayed": 0,
+   "idempotency_conflicts": 0,
+   "insufficient_stock": 0,
+   "deadlock_retries": 0,
+   "retries_exhausted": 0,
+   "paid": 0,
+   "payment_failed": 0,
+   "cancelled": 0,
+   "expired": 0
+  },
+  "db": {
+   "statements": 5948,
+   "time_us": 78305273,
+   "slow": 345,
+   "connects": 0,
+   "errors": 0
+  },
+  "latency_us_sum": 80529613,
+  "queue_wait_us_sum": 548124281,
+  "latency_ms_hist": {}
+ },
+ "queue_high_water": 57,
+ "innodb_delta": {
+  "Innodb_buffer_pool_read_requests": 26766007,
+  "Innodb_buffer_pool_reads": 1,
+  "Innodb_row_lock_time": 0,
+  "Innodb_row_lock_waits": 0
+ }
+}

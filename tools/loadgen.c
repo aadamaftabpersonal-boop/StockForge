@@ -4,8 +4,10 @@
  * send the next. (Closed loop: offered load adapts to server speed, which is how
  * real browsers behave; it cannot overload the server beyond N in-flight requests.)
  * Latency is wall-clock from just before connect() to the server closing the
- * connection after its response (the server uses Connection: close, so every
- * request includes TCP setup; that is part of what is being measured).
+ * connection after its response (by default every request opens a new connection,
+ * so TCP setup is part of what is being measured). With --keepalive each thread
+ * holds one persistent connection (Connection: keep-alive), reconnecting when the
+ * server closes it, and latency is measured from just before the request is sent.
  *
  *   loadgen --port 8080 --threads 64 --duration 10 --scenario browse --out r.json
  *   scenarios: healthz | browse | buy | mixed
@@ -42,8 +44,8 @@ typedef struct { sample *v; size_t n, cap; } vec;
 static struct {
     const char *host; int port, threads, duration, warmup, hot, max_product;
     const char *scenario, *out, *users_file, *products_arg;
-    int think_ms, timeout_s;
-} A = {"127.0.0.1", 8080, 16, 10, 2, 0, 48, "browse", NULL, NULL, NULL, 0, 10};
+    int think_ms, timeout_s, keepalive;
+} A = {"127.0.0.1", 8080, 16, 10, 2, 0, 48, "browse", NULL, NULL, NULL, 0, 10, 0};
 
 static char **cookies, **csrfs;
 static int nusers;
@@ -52,7 +54,7 @@ static int nproducts;
 static uint64_t t_start_ns, t_warm_ns, t_end_ns;
 
 typedef struct {
-    int id;
+    int id, fd;
     vec samples;
     uint64_t conn_fail, timeouts, short_reads, cycles_ok, cycles_total;
     uint64_t rng;
@@ -81,7 +83,21 @@ static void record(tstate *t, int op, int status, uint64_t t0, uint64_t t1) {
     v->v[v->n++] = (sample){(uint8_t)op, (uint16_t)status, (uint32_t)((t1 - t0) / 1000)};
 }
 
-/* One request on a fresh connection. Returns the HTTP status, 0 on connect failure, -1 timeout, -2 bad response. */
+static int open_conn(tstate *t) {
+    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons((uint16_t)A.port)};
+    inet_pton(AF_INET, A.host, &a.sin_addr);
+    struct timeval tv = {.tv_sec = A.timeout_s};
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
+    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
+    int one = 1;
+    setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof one);
+    if (connect(fd, (struct sockaddr *)&a, sizeof a) != 0) { close(fd); t->conn_fail++; return -1; }
+    if (A.keepalive) t->fd = fd;
+    return fd;
+}
+
+/* One request (on a fresh connection, or the thread's persistent one with --keepalive). Returns the HTTP status, 0 on connect failure, -1 timeout, -2 bad response. */
 static int do_request(tstate *t, int op, const char *method, const char *path, const char *cookie,
                       const char *csrf, const char *idem, const char *body, char *resp, size_t resp_cap) {
     char req[2048];
@@ -91,37 +107,67 @@ static int do_request(tstate *t, int op, const char *method, const char *path, c
     if (idem) n += snprintf(req + n, sizeof req - (size_t)n, "Idempotency-Key: %s\r\n", idem);
     if (body) n += snprintf(req + n, sizeof req - (size_t)n, "Content-Type: application/json\r\nContent-Length: %zu\r\n", strlen(body));
     else if (strcmp(method, "GET") != 0) n += snprintf(req + n, sizeof req - (size_t)n, "Content-Length: 0\r\n");
+    if (A.keepalive) n += snprintf(req + n, sizeof req - (size_t)n, "Connection: keep-alive\r\n");   /* persistence is opt-in */
     n += snprintf(req + n, sizeof req - (size_t)n, "\r\n%s", body ? body : "");
 
     uint64_t t0 = now_ns();
-    int fd = socket(AF_INET, SOCK_STREAM, 0);
-    struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons((uint16_t)A.port)};
-    inet_pton(AF_INET, A.host, &a.sin_addr);
-    struct timeval tv = {.tv_sec = A.timeout_s};
-    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
-    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
-    int one = 1;
-    setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof one);
-    if (connect(fd, (struct sockaddr *)&a, sizeof a) != 0) {
-        close(fd);
-        t->conn_fail++;
-        return 0;
-    }
-    if (send(fd, req, (size_t)n, MSG_NOSIGNAL) != n) { close(fd); t->short_reads++; return -2; }
-    size_t got = 0;
     int status = -2;
-    for (;;) {
-        ssize_t r = recv(fd, resp + got, resp_cap - 1 - got, 0);
-        if (r > 0) { got += (size_t)r; if (got >= resp_cap - 1) break; continue; }
-        if (r == 0) break;
-        if (errno == EINTR) continue;
-        status = -1;
-        t->timeouts++;
+    size_t got = 0;
+    for (int attempt = 0; attempt < 2; attempt++) {
+        int reused = A.keepalive && t->fd >= 0;
+        int fd = reused ? t->fd : open_conn(t);
+        if (fd < 0) return 0;
         got = 0;
+        status = -2;
+        int srv_close = !A.keepalive;
+        if (send(fd, req, (size_t)n, MSG_NOSIGNAL) != n) {
+            close(fd); if (A.keepalive) t->fd = -1;
+            if (reused) continue;                    /* stale persistent connection: retry once on a new one */
+            t->short_reads++;
+            return -2;
+        }
+        int stale = 0;
+        if (!A.keepalive) {
+            for (;;) {
+                ssize_t r = recv(fd, resp + got, resp_cap - 1 - got, 0);
+                if (r > 0) { got += (size_t)r; if (got >= resp_cap - 1) break; continue; }
+                if (r == 0) break;
+                if (errno == EINTR) continue;
+                status = -1; t->timeouts++; got = 0;
+                break;
+            }
+        } else {
+            size_t need = 0;                          /* total bytes expected once the headers are known */
+            for (;;) {
+                ssize_t r = recv(fd, resp + got, resp_cap - 1 - got, 0);
+                if (r > 0) {
+                    got += (size_t)r;
+                    resp[got] = 0;
+                    if (!need) {
+                        char *he = strstr(resp, "\r\n\r\n");
+                        if (he) {
+                            long cl = 0;
+                            for (char *q = resp; q < he; q++)
+                                if ((q == resp || q[-1] == '\n') && strncasecmp(q, "content-length:", 15) == 0) cl = atol(q + 15);
+                            for (char *q = resp; q < he; q++)
+                                if ((q == resp || q[-1] == '\n') && strncasecmp(q, "connection:", 11) == 0 && strcasestr(q, "close") && strcasestr(q, "close") < he) srv_close = 1;
+                            need = (size_t)(he - resp) + 4 + (size_t)cl;
+                        }
+                    }
+                    if ((need && got >= need) || got >= resp_cap - 1) break;
+                    continue;
+                }
+                if (r == 0) { srv_close = 1; stale = (got == 0); break; }
+                if (errno == EINTR) continue;
+                status = -1; t->timeouts++; got = 0; srv_close = 1;
+                break;
+            }
+        }
+        if (srv_close) { close(fd); if (A.keepalive) t->fd = -1; }
+        if (stale && reused) continue;               /* the server had closed it while idle: one retry */
         break;
     }
     resp[got] = 0;
-    close(fd);
     uint64_t t1 = now_ns();
     if (status != -1 && got > 12 && memcmp(resp, "HTTP/1.1 ", 9) == 0) status = atoi(resp + 9);
     else if (status != -1) t->short_reads++;
@@ -239,7 +285,7 @@ static void load_users(void) {
 int main(int argc, char **argv) {
     static struct option opts[] = {{"host", 1, 0, 'H'}, {"port", 1, 0, 'p'}, {"threads", 1, 0, 't'}, {"duration", 1, 0, 'd'},
         {"warmup", 1, 0, 'w'}, {"scenario", 1, 0, 's'}, {"users", 1, 0, 'u'}, {"products", 1, 0, 'P'}, {"hot", 1, 0, 'h'},
-        {"max-product", 1, 0, 'm'}, {"think-ms", 1, 0, 'k'}, {"out", 1, 0, 'o'}, {0, 0, 0, 0}};
+        {"max-product", 1, 0, 'm'}, {"think-ms", 1, 0, 'k'}, {"out", 1, 0, 'o'}, {"keepalive", 0, 0, 'K'}, {0, 0, 0, 0}};
     int c;
     while ((c = getopt_long(argc, argv, "", opts, NULL)) != -1) {
         switch (c) {
@@ -249,6 +295,7 @@ int main(int argc, char **argv) {
         case 'u': A.users_file = optarg; break;     case 'P': A.products_arg = optarg; break;
         case 'h': A.hot = atoi(optarg); break;      case 'm': A.max_product = atoi(optarg); break;
         case 'k': A.think_ms = atoi(optarg); break; case 'o': A.out = optarg; break;
+        case 'K': A.keepalive = 1; break;
         default: return 2;
         }
     }
@@ -267,6 +314,7 @@ int main(int argc, char **argv) {
     t_end_ns = t_warm_ns + (uint64_t)A.duration * 1000000000ull;
     for (int i = 0; i < A.threads; i++) {
         ts[i].id = i;
+        ts[i].fd = -1;
         ts[i].rng = 0x9E3779B97F4A7C15ull ^ ((uint64_t)(i + 1) * 0xD1B54A32D192ED03ull) ^ t_start_ns;
         pthread_create(&th[i], NULL, worker, &ts[i]);
     }
@@ -293,7 +341,7 @@ int main(int argc, char **argv) {
     stats(all, total, &p50, &p95, &p99, &mx, &mean);
 
     FILE *out = A.out ? fopen(A.out, "w") : stdout;
-    fprintf(out, "{\n  \"scenario\": \"%s\", \"threads\": %d, \"duration_s\": %d, \"warmup_s\": %d,\n", A.scenario, A.threads, A.duration, A.warmup);
+    fprintf(out, "{\n  \"keepalive\": %s,\n  \"scenario\": \"%s\", \"threads\": %d, \"duration_s\": %d, \"warmup_s\": %d,\n", A.keepalive ? "true" : "false", A.scenario, A.threads, A.duration, A.warmup);
     fprintf(out, "  \"requests\": %zu, \"requests_per_s\": %.1f,\n", total, (double)total / (double)A.duration);
     fprintf(out, "  \"latency_ms\": {\"mean\": %.3f, \"p50\": %.3f, \"p95\": %.3f, \"p99\": %.3f, \"max\": %.3f},\n", mean, p50, p95, p99, mx);
     fprintf(out, "  \"connect_failures\": %zu, \"timeouts\": %zu, \"bad_responses\": %zu,\n", cs_fail, to, sr);

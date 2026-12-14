@@ -18,6 +18,7 @@
 #include "auth.h"
 #include "db.h"
 #include "http.h"
+#include "idle.h"
 #include "log.h"
 #include "metrics.h"
 #include "queue.h"
@@ -30,7 +31,10 @@ typedef struct {
     fdqueue       queue;
     router_ctx    rctx;
     int           wake_pipe[2];   /* signaller -> acceptor */
+    idle_pool     idle;           /* parked keep-alive connections */
 } server;
+
+static server *g_srv;             /* for the idle pool's reject callback (one server per process) */
 
 static void set_timeouts(int fd, int send_ms) {
     struct timeval tv = {.tv_sec = send_ms / 1000, .tv_usec = (send_ms % 1000) * 1000};
@@ -41,10 +45,10 @@ static void set_timeouts(int fd, int send_ms) {
 
 /* ------------------------------------------------------------ worker side */
 
-static void serve_connection(server *s, const fdq_item *it) {
-    int fd = it->fd;
+/* Answers one request. Returns 1 if the connection stays open for another (fd not closed), else 0 (closed). */
+static int serve_request(server *s, int fd, int served, uint64_t enq_ns) {
     uint64_t t0 = now_ns();
-    uint64_t qwait_us = (t0 - it->enq_ns) / 1000;
+    uint64_t qwait_us = (t0 - enq_ns) / 1000;
     char rid[17];
     http_new_request_id(rid);
     set_timeouts(fd, s->cfg->write_timeout_ms);
@@ -55,13 +59,23 @@ static void serve_connection(server *s, const fdq_item *it) {
     http_req req;
     http_rc rc = http_read_request(fd, &req, &lim);
     int status;
+    int keep = 0;
+    http_keepalive_begin(0, 0, 0);
+    if (served > 0 && rc != HTTP_ERR_CLOSED && rc != HTTP_ERR_IO) metrics_keepalive_reuse();
     if (rc == HTTP_OK) {
+        /* Persistent connections are opt-in and bounded: never with pipelined bytes (they would be
+         * lost), never past the per-connection request cap, never while draining, only if there is room. */
+        int left = s->cfg->keepalive_max_requests - (served + 1);
+        if (s->cfg->keepalive_idle_ms > 0 && http_wants_keepalive(&req) && req.trailing == 0 && left > 0 &&
+            idle_has_room(&s->idle))
+            http_keepalive_begin(1, (s->cfg->keepalive_idle_ms + 999) / 1000, left);
         char peer[48] = "unknown";
         struct sockaddr_in pa;
         socklen_t pl = sizeof pa;
         if (getpeername(fd, (struct sockaddr *)&pa, &pl) == 0 && pa.sin_family == AF_INET)
             inet_ntop(AF_INET, &pa.sin_addr, peer, sizeof peer);
         status = router_handle(&s->rctx, fd, &req, rid, peer);
+        keep = http_keepalive_granted();
         log_access(rid, req.method, req.method_len, req.path, req.path_len, status,
                    (now_ns() - t0) / 1000, qwait_us);
         http_req_free(&req);
@@ -83,8 +97,42 @@ static void serve_connection(server *s, const fdq_item *it) {
     metrics_observe(status, (now_ns() - t0) / 1000, qwait_us);
     /* Error paths may leave unread request bytes behind; linger so our error
      * response is not destroyed by an RST. Bounded at 200 ms per connection. */
-    if (rc == HTTP_OK) close(fd);
-    else http_lingering_close(fd, 200);
+    if (rc == HTTP_OK) {
+        if (keep) return 1;
+        close(fd);
+    } else http_lingering_close(fd, 200);
+    return 0;
+}
+
+/* Is another request already (or about to be) readable on fd? Waits at most `us` microseconds.
+ * Returns 0 for "not yet" and for a peer that has hung up; either way the caller parks the
+ * connection, and the idle pool closes it quietly if the peer is gone. */
+static int next_request_ready(int fd, int us) {
+    struct pollfd p = {.fd = fd, .events = POLLIN};
+    struct timespec ts = {.tv_sec = 0, .tv_nsec = (long)us * 1000};
+    char c;
+    if (ppoll(&p, 1, &ts, NULL) > 0 && recv(fd, &c, 1, MSG_PEEK | MSG_DONTWAIT) > 0) return 1;
+    return 0;
+}
+
+/* Serves a connection popped from the queue. After a keep-alive response the worker first
+ * waits a very short time for the next request (a busy client sends it within microseconds, and
+ * answering it here avoids a trip through the idle pool and the queue). It does that only while
+ * nothing else is waiting in the queue, and for at most keepalive_linger_us. Otherwise the
+ * connection is parked and the worker is free. */
+static void serve_connection(server *s, const fdq_item *it) {
+    int fd = it->fd, served = it->served;
+    uint64_t enq = it->enq_ns;
+    while (serve_request(s, fd, served, enq)) {
+        served++;
+        if (s->cfg->keepalive_linger_us > 0 && fdq_depth(&s->queue) == 0 &&
+            next_request_ready(fd, s->cfg->keepalive_linger_us)) {
+            enq = now_ns();
+            continue;
+        }
+        if (idle_park(&s->idle, fd, served) != 0) close(fd);
+        return;
+    }
 }
 
 static void *worker_main(void *arg) {
@@ -148,9 +196,12 @@ static void reject_overloaded(int fd, const config *cfg) {
     log_msg("warn", "overload_reject", "queue full, connection rejected with 503");
 }
 
+static void reject_parked(int fd) { reject_overloaded(fd, g_srv->cfg); }
+
 int server_run(const config *cfg) {
     server s = {.cfg = cfg};
     char msg[160];
+    g_srv = &s;
 
     /* Block SIGINT/SIGTERM in every thread; only the signaller consumes them.
      * SIGPIPE is ignored so a vanished client yields EPIPE, not process death. */
@@ -174,6 +225,11 @@ int server_run(const config *cfg) {
         return 1;
     }
     s.rctx = (router_ctx){.cfg = cfg, .queue = &s.queue, .start_ns = now_ns()};
+    if (cfg->keepalive_idle_ms > 0 &&
+        idle_start(&s.idle, &s.queue, cfg->keepalive_idle_ms, cfg->keepalive_max_idle, reject_parked)) {
+        log_msg("error", "startup", "keep-alive pool failed to start");
+        return 1;
+    }
 
     pthread_t sigt;
     pthread_t *workers = calloc((size_t)cfg->workers, sizeof *workers);
@@ -215,10 +271,12 @@ int server_run(const config *cfg) {
 
     log_msg("info", "shutdown", "signal received: draining");
     close(lfd);                    /* new connections are refused from here on */
+    idle_stop(&s.idle);            /* parked keep-alive connections are closed; workers stop parking */
     fdq_close(&s.queue);           /* workers finish queued + in-flight work, then exit */
     for (int i = 0; i < started; i++) pthread_join(workers[i], NULL);
     pthread_join(sigt, NULL);
     sweeper_stop();
+    idle_destroy(&s.idle);
     auth_global_free();
     fdq_destroy(&s.queue);
     close(s.wake_pipe[0]);

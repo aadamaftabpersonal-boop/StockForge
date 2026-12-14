@@ -6,6 +6,7 @@
 static const uint64_t bounds_us[METRICS_BUCKETS - 1] = {
     1000, 2000, 5000, 10000, 25000, 50000, 100000, 250000, 500000, 1000000};
 
+static atomic_ullong c_reused;
 static atomic_ullong c_accepted, c_rejected, c_requests, c_2xx, c_3xx, c_4xx, c_5xx;
 static atomic_ullong lat_sum_us, qwait_sum_us;
 static atomic_ullong lat_hist[METRICS_BUCKETS];
@@ -33,6 +34,7 @@ void metrics_checkout_event(checkout_event e) {
 
 void metrics_conn_accepted(void) { INC(c_accepted); }
 void metrics_conn_rejected_overload(void) { INC(c_rejected); }
+void metrics_keepalive_reuse(void) { INC(c_reused); }
 void metrics_worker_busy(int d) { atomic_fetch_add_explicit(&busy, d, memory_order_relaxed); }
 
 void metrics_observe(int status, uint64_t lat_us, uint64_t qw_us) {
@@ -50,7 +52,7 @@ void metrics_observe(int status, uint64_t lat_us, uint64_t qw_us) {
 
 size_t metrics_render(char *buf, size_t n, size_t qd, size_t hwm, size_t qcap, int workers) {
     int o = snprintf(buf, n,
-        "{\"connections_accepted\":%llu,\"connections_rejected_overload\":%llu,"
+        "{\"connections_accepted\":%llu,\"connections_rejected_overload\":%llu,\"keepalive_reused_requests\":%llu,"
         "\"requests_total\":%llu,\"responses\":{\"2xx\":%llu,\"3xx\":%llu,\"4xx\":%llu,\"5xx\":%llu},"
         "\"workers\":{\"total\":%d,\"busy\":%d},"
         "\"queue\":{\"depth\":%zu,\"high_water\":%zu,\"capacity\":%zu},"
@@ -60,7 +62,7 @@ size_t metrics_render(char *buf, size_t n, size_t qd, size_t hwm, size_t qcap, i
         "\"db\":{\"statements\":%llu,\"time_us\":%llu,\"slow\":%llu,\"connects\":%llu,\"errors\":%llu},"
         "\"latency_us_sum\":%llu,\"queue_wait_us_sum\":%llu,"
         "\"latency_ms_hist\":{\"le\":[1,2,5,10,25,50,100,250,500,1000,\"+Inf\"],\"count\":[",
-        GET(c_accepted), GET(c_rejected), GET(c_requests), GET(c_2xx), GET(c_3xx),
+        GET(c_accepted), GET(c_rejected), GET(c_reused), GET(c_requests), GET(c_2xx), GET(c_3xx),
         GET(c_4xx), GET(c_5xx), workers, atomic_load_explicit(&busy, memory_order_relaxed),
         qd, hwm, qcap,
         GET(c_events[MC_CREATED]), GET(c_events[MC_REPLAYED]), GET(c_events[MC_IDEM_CONFLICT]),

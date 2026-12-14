@@ -137,9 +137,35 @@ http_rc http_read_request(int fd, http_req *r, const http_limits *lim) {
     if (parse(r, (size_t)hdr_len, 0, &minor) <= 0) { http_req_free(r); return HTTP_ERR_BAD; }
     r->body = r->buf + hdr_len;
     r->body_len = cl;
-    r->buf[total] = '\0';   /* bytes past `total` (pipelined data) are discarded */
+    r->minor = minor;
+    r->trailing = len - total;   /* pipelined bytes: the caller must not keep this connection open */
+    r->buf[total] = '\0';
     return HTTP_OK;
 }
+
+/* True if the Connection header lists `keep-alive` and does not list `close`. */
+int http_wants_keepalive(const http_req *r) {
+    size_t len = 0;
+    const char *v = http_header(r, "connection", &len);
+    if (!v) return 0;
+    int ka = 0, cl = 0;
+    for (size_t i = 0; i < len;) {
+        while (i < len && (v[i] == ' ' || v[i] == '\t' || v[i] == ',')) i++;
+        size_t j = i;
+        while (j < len && v[j] != ',' && v[j] != ' ' && v[j] != '\t') j++;
+        if (j - i == 10 && strncasecmp(v + i, "keep-alive", 10) == 0) ka = 1;
+        if (j - i == 5 && strncasecmp(v + i, "close", 5) == 0) cl = 1;
+        i = j;
+    }
+    return ka && !cl;
+}
+
+static __thread int tl_allow, tl_timeout_s, tl_remaining, tl_granted;
+
+void http_keepalive_begin(int allow, int timeout_s, int remaining) {
+    tl_allow = allow; tl_timeout_s = timeout_s; tl_remaining = remaining; tl_granted = 0;
+}
+int http_keepalive_granted(void) { return tl_granted; }
 
 void http_req_free(http_req *r) {
     free(r->buf);
@@ -200,7 +226,13 @@ static int write_all(int fd, struct iovec *iov, int cnt) {
 
 int http_send(int fd, int status, const char *ctype, const char *body, size_t len,
               const char *rid, const char *extra) {
-    char head[1536];
+    char head[1600], conn[96];
+    int keep = tl_allow && status < 500 && status != 400 && status != 408 && status != 413 &&
+               status != 431 && status != 501;
+    if (keep) snprintf(conn, sizeof conn, "Connection: keep-alive\r\nKeep-Alive: timeout=%d, max=%d\r\n",
+                       tl_timeout_s, tl_remaining);
+    else snprintf(conn, sizeof conn, "Connection: close\r\n");
+    tl_granted = keep;
     /* API responses are data, never documents: forbid framing, sniffing, referrer
      * leaks and any active content if a response were ever rendered by a browser.
      * (HSTS is set by Apache, the TLS boundary.) */
@@ -209,8 +241,8 @@ int http_send(int fd, int status, const char *ctype, const char *body, size_t le
         "X-Request-Id: %s\r\nX-Content-Type-Options: nosniff\r\nCache-Control: no-store\r\n"
         "X-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\n"
         "Content-Security-Policy: default-src 'none'; frame-ancestors 'none'\r\n"
-        "Connection: close\r\n%s\r\n",
-        status, reason(status), ctype, len, rid, extra ? extra : "");
+        "%s%s\r\n",
+        status, reason(status), ctype, len, rid, conn, extra ? extra : "");
     if (n < 0 || (size_t)n >= sizeof head) return -1;
     struct iovec iov[2] = {{head, (size_t)n}, {(void *)body, len}};
     return write_all(fd, iov, len ? 2 : 1);

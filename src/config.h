@@ -13,6 +13,10 @@ typedef struct {
     size_t max_header;        /* bytes, request line + headers */
     size_t max_body;          /* bytes */
     int    debug;             /* enables the /debug routes; never in production */
+    int    keepalive_idle_ms; /* how long an idle persistent connection is kept; 0 disables keep-alive */
+    int    keepalive_max_requests; /* requests per connection before the server closes it */
+    int    keepalive_max_idle;     /* idle persistent connections held at once */
+    int    keepalive_linger_us;    /* a worker waits this long for the next request before parking the connection */
 
     /* database: secrets come from the environment only */
     char   db_host[128];

@@ -151,6 +151,11 @@ def run_median(experiment, label, *args, repeats=1, **kw):
     """Runs a case `repeats` times (fresh server each time) and stores the MEDIAN run (by successful
     req/s) plus the spread of all runs, so run-to-run noise is visible instead of assumed away."""
     recs = [run_case(experiment, label, *args, rep=i, **kw) for i in range(repeats)]
+    return store_median(experiment, label, recs)
+
+
+def store_median(experiment, label, recs):
+    repeats = len(recs)
     med = dict(sorted(recs, key=ok_per_s)[len(recs) // 2])
     med["repeats"] = [{"ok_per_s": round(ok_per_s(r), 1), "p99_ms": r["loadgen"]["latency_ms"]["p99"],
                        "cycles_per_s": r["loadgen"]["purchase_cycles"]["per_s"]} for r in recs]
@@ -236,6 +241,19 @@ def main():
         print("\n== concurrency: browse, 8 workers, queue cap 64 ==", flush=True)
         for t in (4, 8, 16, 32, 64, 128, 256):
             run_median("concurrency", f"c{t:03d}", {"SF_WORKERS": 8, "SF_QUEUE_CAP": 64}, t, "browse", dur, warm, repeats=reps)
+    if "keepalive" in a.experiments:
+        print("\n== keepalive: one connection per request vs one persistent connection per client; 8 workers, 64 clients ==", flush=True)
+        # Interleaved (close, ka, close, ka, ...) so that drift in the machine's background load hits both
+        # modes equally; running all of one mode first would blame the mode for the drift.
+        keep_reps = max(reps, 1) if a.quick else 5
+        for scen in ("healthz", "browse"):
+            recs = {"close": [], "ka": []}
+            for i in range(keep_reps):
+                for mode in ("close", "ka"):
+                    recs[mode].append(run_case("keepalive", f"{scen}_{mode}", {"SF_WORKERS": 8, "SF_QUEUE_CAP": 256}, 64, scen, dur, warm,
+                                               extra=["--keepalive"] if mode == "ka" else [], rep=i))
+            for mode in ("close", "ka"):
+                store_median("keepalive", f"{scen}_{mode}", recs[mode])
     if "hot_row" in a.experiments:
         print("\n== hot_row: purchase cycles, 32 buyers, 16 workers ==", flush=True)
         for k in (1, 4, 16, 64, 256):

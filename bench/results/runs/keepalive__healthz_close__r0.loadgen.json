@@ -1,0 +1,12 @@
+{
+  "keepalive": false,
+  "scenario": "healthz", "threads": 64, "duration_s": 8, "warmup_s": 2,
+  "requests": 269005, "requests_per_s": 33625.6,
+  "latency_ms": {"mean": 1.900, "p50": 1.726, "p95": 2.926, "p99": 4.005, "max": 14.724},
+  "connect_failures": 0, "timeouts": 0, "bad_responses": 0,
+  "purchase_cycles": {"attempted": 0, "completed": 0, "per_s": 0.0},
+  "status_counts": {"200": 269005},
+  "by_operation": {
+    "healthz": {"count": 269005, "mean": 1.900, "p50": 1.726, "p95": 2.926, "p99": 4.005, "max": 14.724}
+  }
+}

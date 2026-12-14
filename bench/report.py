@@ -66,8 +66,8 @@ def main():
              ["Per case", f"{me['warmup_s']} s warm-up (discarded) + {me['duration_s']} s measured"],
              ["Load generator", me["loadgen"]]]), "",
          "The load generator, server and MySQL all share the same CPUs, so server throughput is understated by the "
-         "generator's own CPU use. Each request opens a new TCP connection (the server answers `Connection: close`), "
-         "so the figures include connection setup.", ""]
+         "generator's own CPU use. Except in section 7, each request opens a new TCP connection (the server answers `Connection: close`), "
+         "so those figures include connection setup.", ""]
 
     w = load("workers")
     if w:
@@ -145,6 +145,23 @@ def main():
             for v in case["variants"]:
                 plans += [f"### {v['name']}  (avg {v['avg_ms']} ms)", "", "```sql", v["sql"], "```", "```", v["plan"], "```", ""]
         open(os.path.join(ROOT, "docs", "DB_QUERY_PLANS.md"), "w", encoding="utf-8").write("\n".join(plans))
+    ka = {r["label"]: r for r in load("keepalive")}
+    if ka:
+        rows = []
+        for scen, desc in (("healthz", "`GET /healthz` (no database work; isolates connection cost)"), ("browse", "catalogue browse mix")):
+            for mode, name in (("close", "new connection per request"), ("ka", "persistent connection per client")):
+                r = ka.get(f"{scen}_{mode}")
+                if not r:
+                    continue
+                lg = r["loadgen"]
+                rows.append([desc, name, f(ok_per_s(r), 0), spread(r) or "-", f(lg["latency_ms"]["p50"], 2), f(lg["latency_ms"]["p99"], 2),
+                             f(r["server"]["avg_cpu_cores"], 2), errs(r),
+                             r["server_metrics_delta"].get("connections_accepted", "-"), r["server_metrics_delta"].get("keepalive_reused_requests", "-")])
+        L += ["## 7. Persistent connections (HTTP keep-alive; 8 workers, 64 clients)", "",
+              "Same server, same load generator; the only difference is whether each client thread opens a new TCP connection per request "
+              "or sends `Connection: keep-alive` and reuses one. Idle persistent connections are parked on an epoll thread, so they never occupy a worker.", "",
+              table(["workload", "mode", "successful req/s (median run)", "range over runs", "p50 ms", "p99 ms", "server CPU (cores)",
+                     "conn fail / timeouts / other 5xx", "connections accepted", "requests on reused connections"], rows), ""]
     com = os.path.join(ROOT, "bench", "commentary.md")
     if os.path.exists(com):
         L += ["---", "", open(com, encoding="utf-8").read()]

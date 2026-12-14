@@ -72,6 +72,10 @@ Stable strings in `error.code`: `VALIDATION_FAILED`, `INVALID_JSON`, `UNAUTHENTI
 | `SF_RL_LOGIN_IP` / `SF_RL_LOGIN_ACCT` / `SF_RL_REGISTER_IP` / `SF_RL_CHECKOUT_USER` | `30/min` / `8 per 5 min` / `10/min` / `30/min` | rate limits |
 | `SF_RESERVATION_TTL_S` | `900` | how long an unpaid order holds stock |
 | `SF_EXPIRY_SWEEP_MS` | `5000` | expiry sweeper interval |
+| `SF_KEEPALIVE_IDLE_MS` | `5000` | how long an idle persistent connection is kept; `0` disables keep-alive |
+| `SF_KEEPALIVE_MAX_REQUESTS` | `100` | requests served on one connection before the server closes it |
+| `SF_KEEPALIVE_MAX_IDLE` | `256` | idle persistent connections held at once; beyond this the server answers `Connection: close` |
+| `SF_KEEPALIVE_LINGER_US` | `500` | a worker waits this long for the next request on a connection before parking it |
 | `SF_METRICS_TOKEN` | empty (disabled) | bearer token for `/metrics`, at least 16 characters |
 | `SF_DEBUG` | `0` | enables `/debug/*` routes. **Never in production.** |
 

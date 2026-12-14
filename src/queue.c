@@ -22,13 +22,16 @@ void fdq_destroy(fdqueue *q) {
     q->buf = NULL;
 }
 
-int fdq_try_push(fdqueue *q, int fd) {
+int fdq_try_push(fdqueue *q, int fd) { return fdq_try_push_n(q, fd, 0); }
+
+int fdq_try_push_n(fdqueue *q, int fd, int served) {
     pthread_mutex_lock(&q->mu);
     if (q->closed) { pthread_mutex_unlock(&q->mu); return FDQ_CLOSED; }
     if (q->len == q->cap) { pthread_mutex_unlock(&q->mu); return FDQ_FULL; }
     size_t tail = (q->head + q->len) % q->cap;
     q->buf[tail].fd = fd;
     q->buf[tail].enq_ns = now_ns();
+    q->buf[tail].served = served;
     q->len++;
     if (q->len > q->high_water) q->high_water = q->len;
     pthread_cond_signal(&q->not_empty);   /* one item => wake exactly one worker */

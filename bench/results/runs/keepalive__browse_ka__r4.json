@@ -1,0 +1,141 @@
+{
+ "experiment": "keepalive",
+ "label": "browse_ka",
+ "server_env": {
+  "SF_WORKERS": 8,
+  "SF_QUEUE_CAP": 256
+ },
+ "threads": 64,
+ "scenario": "browse",
+ "loadgen": {
+  "keepalive": true,
+  "scenario": "browse",
+  "threads": 64,
+  "duration_s": 8,
+  "warmup_s": 2,
+  "requests": 4280,
+  "requests_per_s": 535.0,
+  "latency_ms": {
+   "mean": 118.625,
+   "p50": 104.427,
+   "p95": 263.3,
+   "p99": 374.247,
+   "max": 554.364
+  },
+  "connect_failures": 0,
+  "timeouts": 0,
+  "bad_responses": 0,
+  "purchase_cycles": {
+   "attempted": 0,
+   "completed": 0,
+   "per_s": 0.0
+  },
+  "status_counts": {
+   "200": 4280
+  },
+  "by_operation": {
+   "list_newest": {
+    "count": 1721,
+    "mean": 106.607,
+    "p50": 101.215,
+    "p95": 189.884,
+    "p99": 274.532,
+    "max": 301.344
+   },
+   "list_category": {
+    "count": 614,
+    "mean": 107.267,
+    "p50": 100.415,
+    "p95": 187.391,
+    "p99": 281.244,
+    "max": 312.759
+   },
+   "search_common_word": {
+    "count": 301,
+    "mean": 277.321,
+    "p50": 261.626,
+    "p95": 426.785,
+    "p99": 473.013,
+    "max": 554.364
+   },
+   "search_rare_token": {
+    "count": 322,
+    "mean": 110.916,
+    "p50": 104.847,
+    "p95": 181.997,
+    "p99": 263.683,
+    "max": 295.358
+   },
+   "detail": {
+    "count": 862,
+    "mean": 104.009,
+    "p50": 97.332,
+    "p95": 180.876,
+    "p99": 263.3,
+    "max": 304.354
+   },
+   "list_price_sorted": {
+    "count": 460,
+    "mean": 107.687,
+    "p50": 101.915,
+    "p95": 182.48,
+    "p99": 263.204,
+    "max": 301.713
+   }
+  }
+ },
+ "server": {
+  "avg_cpu_cores": 0.68,
+  "max_rss_mb": 8.7
+ },
+ "server_metrics_delta": {
+  "connections_accepted": 65,
+  "connections_rejected_overload": 0,
+  "keepalive_reused_requests": 5500,
+  "requests_total": 5565,
+  "responses": {
+   "2xx": 5565,
+   "3xx": 0,
+   "4xx": 0,
+   "5xx": 0
+  },
+  "workers": {
+   "total": 0,
+   "busy": 0
+  },
+  "queue": {
+   "depth": 0,
+   "high_water": 56,
+   "capacity": 0
+  },
+  "orders": {
+   "created": 0,
+   "replayed": 0,
+   "idempotency_conflicts": 0,
+   "insufficient_stock": 0,
+   "deadlock_retries": 0,
+   "retries_exhausted": 0,
+   "paid": 0,
+   "payment_failed": 0,
+   "cancelled": 0,
+   "expired": 0
+  },
+  "db": {
+   "statements": 5566,
+   "time_us": 77677239,
+   "slow": 343,
+   "connects": 0,
+   "errors": 0
+  },
+  "latency_us_sum": 79761031,
+  "queue_wait_us_sum": 554314973,
+  "latency_ms_hist": {}
+ },
+ "queue_high_water": 57,
+ "innodb_delta": {
+  "Innodb_buffer_pool_read_requests": 25602064,
+  "Innodb_buffer_pool_reads": 1,
+  "Innodb_row_lock_time": 0,
+  "Innodb_row_lock_waits": 0
+ }
+}

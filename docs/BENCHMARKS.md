@@ -8,15 +8,15 @@ Every number below was produced by `bench/run_bench.py` and read from `bench/res
 |---|---|
 | CPU | 13th Gen Intel(R) Core(TM) i7-13650HX (20 logical CPUs) |
 | Memory | 11.5 GB |
-| OS / kernel | Ubuntu 24.04.5 LTS / 6.18.33.2-microsoft-standard-WSL2 |
+| OS / kernel | Ubuntu 24.04.5 LTS / 6.18.58.1-microsoft-standard-WSL2 |
 | Where it ran | Docker Desktop (WSL2) on Windows 11; app, load generator and MySQL share this machine |
 | Compiler | gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0 |
-| MySQL | 8.4.11, InnoDB buffer pool 1024 MiB, `innodb_flush_log_at_trx_commit=1` (full durability, not relaxed) |
+| MySQL | 8.4.11, InnoDB buffer pool 128 MiB, `innodb_flush_log_at_trx_commit=1` (full durability, not relaxed) |
 | Dataset | 100,048 products, 6 categories, 1,000,000 units per bench product |
 | Per case | 2 s warm-up (discarded) + 8 s measured |
 | Load generator | closed-loop, one connection per request (server uses Connection: close) |
 
-The load generator, server and MySQL all share the same CPUs, so server throughput is understated by the generator's own CPU use. Each request opens a new TCP connection (the server answers `Connection: close`), so the figures include connection setup.
+The load generator, server and MySQL all share the same CPUs, so server throughput is understated by the generator's own CPU use. Except in section 7, each request opens a new TCP connection (the server answers `Connection: close`), so those figures include connection setup.
 
 ## 1. Worker-pool size (read-heavy browse mix, 64 client threads)
 
@@ -167,6 +167,17 @@ Index A/B uses MySQL 8 *invisible indexes*: identical data and statement, the op
 
 ![search_rare_word](../bench/charts/query_search_rare_word.svg)
 
+## 7. Persistent connections (HTTP keep-alive; 8 workers, 64 clients)
+
+Same server, same load generator; the only difference is whether each client thread opens a new TCP connection per request or sends `Connection: keep-alive` and reuses one. Idle persistent connections are parked on an epoll thread, so they never occupy a worker.
+
+| workload | mode | successful req/s (median run) | range over runs | p50 ms | p99 ms | server CPU (cores) | conn fail / timeouts / other 5xx | connections accepted | requests on reused connections |
+|---|---|---|---|---|---|---|---|---|---|
+| `GET /healthz` (no database work; isolates connection cost) | new connection per request | 26,841 | 4,876-33,626 | 2.21 | 4.69 | 4.42 | 0/0/0 | 270897 | 0 |
+| `GET /healthz` (no database work; isolates connection cost) | persistent connection per client | 27,826 | 6,541-31,737 | 2.19 | 4.27 | 4.54 | 0/0/0 | 2873 | 280172 |
+| catalogue browse mix | new connection per request | 704 | 494-776 | 78.68 | 316.37 | 0.67 | 0/0/0 | 6870 | 0 |
+| catalogue browse mix | persistent connection per client | 658 | 535-828 | 84.54 | 329.09 | 0.62 | 0/0/0 | 129 | 7381 |
+
 ---
 
 ## What the measurements say
@@ -193,11 +204,23 @@ Past 16 products throughput does not rise (185 at 64, range 151-240; 166 at 256)
 
 * One machine, one run configuration: a laptop under Docker Desktop (WSL2) where the generator, server and MySQL compete for CPUs. Absolute numbers are not portable; the ratios and shapes are the result.
 * Eight-second measured windows, three runs per case. Longer soaks (memory growth, connection leaks, slow-query drift) were not run.
-* The server answers `Connection: close`, so every request pays TCP setup. HTTP keep-alive would change absolute throughput and is not implemented, so its effect is unmeasured.
+* Except in section 7, the server answers `Connection: close`, so every request pays TCP setup. Section 7 compares that with persistent connections on loopback only; the benefit over a real network is unmeasured.
 * No TLS, no Apache in front, no network latency, and the simulated payment provider costs nothing. A real deployment adds all of these.
 * The dataset's product names use an eight-word vocabulary, which makes common-word searches far less selective than a real catalogue; that is why the unselective search is so visible here.
 * GDB sampling is coarse (20 samples, each pausing the process) and cannot tell a lock wait from a network round trip; both appear as "waiting on MySQL". The InnoDB lock statistics are what separate them.
 * The load generator is closed-loop, so offered load adapts to server speed; it cannot show behaviour under an open-loop arrival rate beyond capacity.
+
+### Persistent connections (section 7)
+
+Keep-alive did **not** produce a measurable throughput gain on this machine, and this document does not claim one.
+The first, uninterleaved A/B run showed the persistent mode about 20% slower on `/healthz` (the extra cost of handing an idle
+socket to the epoll thread and back); adding a short worker wait (`SF_KEEPALIVE_LINGER_US`, default 500 microseconds)
+removed most of that gap. The final interleaved run, with the two modes alternating five times, shows the two modes
+within each other's run-to-run range on both workloads. That run is also the noisiest in this file: the host was at about
+85% CPU from other applications and throughput fell steadily during the run (for example `/healthz` from about 33,000 to
+5,000 requests per second), so the medians are not precise. What the numbers do support is only "no large difference on
+loopback". The expected benefit of persistent connections is saving TCP and TLS handshakes and round trips on a real network,
+which a same-machine benchmark cannot show. Measuring it needs a client on another host, or through Apache with TLS.
 
 
 ## Reproduce

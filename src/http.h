@@ -22,6 +22,8 @@ typedef struct {
     size_t num_headers;
     const char *body;    size_t body_len;     /* NUL-terminated copy lives in buf */
     char *buf;                                /* owns all the pointers above */
+    int minor;                                /* HTTP/1.<minor> */
+    size_t trailing;                          /* bytes received past this request (pipelining) */
 } http_req;
 
 typedef enum {
@@ -45,7 +47,15 @@ const char *http_header(const http_req *r, const char *name, size_t *len);
 
 int http_status_for(http_rc rc);   /* error rc -> status; 0 if no response should be sent */
 
-/* Responses always carry Connection: close, nosniff and no-store.
+/* Persistent connections are opt-in: a request must say `Connection: keep-alive` (and not
+ * `close`). The caller decides per request whether to allow it; the allowance is thread-local so
+ * every response path (handlers, error helpers) picks it up without plumbing. http_send still
+ * closes after errors that leave the stream in doubt (400, 408, 413, 431, 5xx). */
+int  http_wants_keepalive(const http_req *r);
+void http_keepalive_begin(int allow, int timeout_s, int remaining);   /* before handling a request */
+int  http_keepalive_granted(void);   /* did the last response promise to keep the connection open? */
+
+/* Responses carry nosniff and no-store, and Connection: close unless keep-alive was granted.
  * Return 0 on success, -1 if the peer went away. */
 int http_send(int fd, int status, const char *ctype, const char *body, size_t len,
               const char *request_id, const char *extra_headers);

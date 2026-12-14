@@ -32,6 +32,7 @@ void metrics_db_event(db_event e);
 
 void metrics_conn_accepted(void);
 void metrics_conn_rejected_overload(void);
+void metrics_keepalive_reuse(void);   /* a request arrived on an already-used persistent connection */
 void metrics_worker_busy(int delta);
 void metrics_observe(int status, uint64_t latency_us, uint64_t queue_wait_us);
 
