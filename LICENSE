@@ -1,21 +1,57 @@
-MIT License
+StockForge Proprietary License
 
-Copyright (c) 2026 Aadam
+Copyright (c) 2026 Aadam. All rights reserved.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+This repository and its contents, including source code, documentation,
+designs, benchmarks and other materials (the "Software"), are the private
+property of the copyright holder. The Software is not open source. It being
+publicly visible does not grant any license to it.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+1. No permission granted
+
+Without the copyright holder's prior written permission, you may not:
+
+  a. use, run, deploy or host the Software;
+  b. copy or reproduce the Software, in whole or in part;
+  c. modify, adapt, translate or create derivative works of the Software;
+  d. distribute, publish, sublicense, sell, rent or otherwise transfer it;
+  e. reuse its code, design or documentation in another project, product,
+     coursework or submission;
+  f. use it as training, fine-tuning or evaluation data for machine-learning
+     or AI models; or
+  g. remove or alter this license or any copyright notice.
+
+2. Exceptions
+
+  a. Rights that GitHub's Terms of Service grant to other GitHub users for
+     public repositories (viewing, and forking within GitHub) are unaffected.
+     A fork grants no further rights.
+  b. Nothing here limits rights you have under applicable law that cannot be
+     restricted by a license, such as fair use or fair dealing.
+
+3. Third-party components
+
+This license does not apply to third-party components, which remain under
+their own licenses, including:
+
+  - vendor/cJSON (MIT)
+  - vendor/picohttpparser (MIT or Perl Artistic)
+  - web/assets/fonts (their respective font licenses)
+
+4. Earlier versions
+
+Some earlier versions of this repository were published under the MIT
+License. This license does not withdraw rights already granted for those
+versions.
+
+5. No warranty
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
 FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR ITS USE.
+
+6. Permission requests
+
+To request permission, contact the owner of this repository on GitHub.

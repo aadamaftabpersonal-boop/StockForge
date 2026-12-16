@@ -9,7 +9,7 @@ C (pthreads, sockets, POSIX) · MySQL 8.4 · Apache 2.4 · HTML/CSS/JS
 ![tests](https://img.shields.io/badge/integration%20tests-188%20passing-2ea44f)
 ![sanitizers](https://img.shields.io/badge/ASan%20%2B%20UBSan%20%2B%20TSan-clean-2ea44f)
 ![mutants](https://img.shields.io/badge/mutation%20harness-28%20mutants%2C%20all%20as%20expected-2ea44f)
-![license](https://img.shields.io/badge/license-MIT-blue)
+![license](https://img.shields.io/badge/license-proprietary-red)
 
 <img src="docs/img/storefront.jpg" alt="StockForge storefront showing the last unit of a numbered keyboard" width="860">
 
@@ -237,4 +237,4 @@ docs/       design, security, operations, API, benchmarks
 
 ## License
 
-[MIT](LICENSE) for the code in this repository. Vendored third-party code keeps its own licence: cJSON (`vendor/cJSON`, MIT) and picohttpparser (`vendor/picohttpparser`, MIT or Perl Artistic, per its upstream); the Docker images and system libraries (libmariadb, libsodium, Apache, MySQL) are used under their own terms.
+Proprietary, all rights reserved: see [LICENSE](LICENSE). No use, copying, modification or reuse without written permission. Vendored third-party code keeps its own licence: cJSON (`vendor/cJSON`, MIT) and picohttpparser (`vendor/picohttpparser`, MIT or Perl Artistic, per its upstream); the Docker images and system libraries (libmariadb, libsodium, Apache, MySQL) are used under their own terms.
